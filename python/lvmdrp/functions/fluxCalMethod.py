@@ -25,6 +25,7 @@ from plotly.subplots import make_subplots
 import plotly.graph_objects as go
 
 from astropy import units as u
+from astropy.coordinates import SkyCoord
 from astropy.stats import biweight_location, biweight_scale
 from astropy.table import Table
 from astropy.io import fits
@@ -1896,20 +1897,22 @@ def science_sensitivity(rss, res_sci, ext, GAIA_CACHE_DIR, NSCI_MAX=15, r_spaxel
 
     master_sky = rss.eval_master_sky()
 
-    # filter the GAIA stars to avoid multiple stars in a single fiber
-    # locate the science ifu fibers the stars are in
+    # Reuse the on-sky distances for fibre membership and aperture correction.
+    indices = np.arange(len(calibrated_spectra))
+    stars = SkyCoord(r.loc[indices, 'ra'].to_numpy(), r.loc[indices, 'dec'].to_numpy(), unit=u.deg)
+    fibers = SkyCoord(scifibs['ra'].value, scifibs['dec'].value, unit=u.deg)
+    distances = stars[:, None].separation(fibers).to_value(u.deg)
+
+    # Filter the Gaia stars to avoid multiple stars in a single fibre.
     fibs = np.zeros(len(calibrated_spectra)) - 1
-    for i in range(len(calibrated_spectra)):
-        data = r.loc[i]
-        d = np.sqrt((data['ra']-scifibs['ra'])**2 + (data['dec']-scifibs['dec'])**2) # in degrees
+    for i, d in enumerate(distances):
         fib = np.where(d<r_spaxel)[0] # there can only be zero or one fiber with a distance cut smaller than a fiber diameter
         if fib.size > 0:
             fibs[i] = fib[0]
 
     # locate the science ifu fibers the stars are in
-    for i in range(len(calibrated_spectra)):
+    for i, d in enumerate(distances):
         data = r.loc[i]
-        d = np.sqrt((data['ra']-scifibs['ra'])**2 + (data['dec']-scifibs['dec'])**2) # in degrees
         fib = np.where(d<r_spaxel)[0] # there can only be zero or one fiber with a distance cut smaller than a fiber diameter
         if fib.size > 0:
             # skip if the there are multiple stars in this fiber
